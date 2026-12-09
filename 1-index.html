@@ -244,7 +244,9 @@ tr:last-child td{border-bottom:0}
   .canvas-host{height:calc(100vh - 250px);min-height:340px}
   .side-panel{inset-inline:8px;width:auto;top:auto;bottom:8px;max-height:58%}
   .hud-hint{display:none}
-  .quicknav{max-width:calc(100% - 20px);bottom:8px}
+  .quicknav{display:none}
+  .demo-banner{margin:8px 10px 0;padding:6px 10px;font-size:12px}
+  .demo-banner button{font-size:12px;padding:5px 10px}
   .hud-btns button{font-size:11.5px;padding:5px 9px}
 }
 
@@ -270,7 +272,7 @@ tr:last-child td{border-bottom:0}
   <nav class="tabs" id="tabs" aria-label="أقسام التطبيق"></nav>
 
   <div class="demo-banner" id="demoBanner" hidden>
-    <span>هذه بيانات تجريبية قابلة للحذف والتعديل بالكامل.</span>
+    <span>نسخة تجريبية من التطبيق: كل حاجة محفوظة على جهازك، وتقدر تعدّل أي اسم أو مهمة.</span>
     <button type="button" id="btnDeleteDemo" class="ghost danger">حذف البيانات التجريبية</button>
   </div>
 
@@ -405,6 +407,45 @@ const KIND = {
 
 const STAGES = ['جديد', 'تم التواصل', 'عرض سعر', 'تفاوض', 'فوز', 'خسارة'];
 
+/* رقم يوسف على واتساب — زرار «كلّمه» بيفتح رسالة ليه */
+const WHATSAPP_NUMBER = '16508702892';
+
+function waLink(p) {
+  const text = p.name + ': ';
+  return 'https://wa.me/' + WHATSAPP_NUMBER + '?text=' + encodeURIComponent(text);
+}
+
+function daysSince(iso) {
+  if (!iso) return 999;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return 999;
+  return Math.floor((Date.now() - d.getTime()) / 86400000);
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  return d.getDate() + '/' + (d.getMonth() + 1);
+}
+
+/* مواعيد الشغل: كل شخص له ساعات، وبعضهم 24 ساعة */
+function isOnDuty(p, now) {
+  const h = p && p.hours;
+  if (!h || h.always) return true;
+  const d = now || new Date();
+  const hr = d.getHours() + d.getMinutes() / 60;
+  if (h.from <= h.to) return hr >= h.from && hr < h.to;
+  return hr >= h.from || hr < h.to;
+}
+
+function hoursLabel(p) {
+  const h = p && p.hours;
+  if (!h || h.always) return 'شغال 24 ساعة';
+  const two = (n) => String(n).padStart(2, '0');
+  return 'من ' + two(h.from) + ':00 لـ ' + two(h.to) + ':00';
+}
+
 const TABS = {
   office:   { label: 'المقر 3D',        roles: ['owner', 'team'] },
   map:      { label: 'خريطة 2D',        roles: ['owner', 'team'] },
@@ -482,14 +523,98 @@ function dueLabel(iso) {
 }
 
 /* ---------------- demo data ---------------- */
-function demoState() {
+function defaultState() {
+  const dep = (id, name, color, slot) => ({ id, name, color, slot });
+  const departments = [
+    dep('dep-app',    'تطبيق عقاري',  '#5b8def', 0),
+    dep('dep-content','المحتوى',      '#8a7df0', 1),
+    dep('dep-jobs',   'البحث عن شغل', '#22b8a6', 2),
+    dep('dep-office', 'المكتب',       '#e0a336', 3),
+    dep('dep-people', 'الفريق',       '#7fb3a8', 4)
+  ];
+  const person = (id, name, title, deptId, resp, avail, hours) => ({
+    id, name, title, deptId, kind: 'human',
+    responsibilities: resp,
+    availability: avail || 'available',
+    hours: hours || null,
+    demo: false,
+    updatedAt: nowISO()
+  });
+  const people = [
+    person('p-app', 'أحمد', 'تطبيق عقاري — بناء وإصلاح التطبيق', 'dep-app',
+      'بيبني التطبيق ويصلح الأعطال\nبينشر كل نسخة على نفس اللينك\nبيتابع أي شكوى من الموبايل', 'available', { from: 9, to: 19 }),
+    person('p-review', 'مريم', 'مراجعة الكود — بتراجع وراه', 'dep-app',
+      'بتراجع كل تعديل قبل ما ينزل\nبتمنع أي نسخة فيها خطأ\nبتكتب ملاحظاتها على التعديل', 'available', { from: 10, to: 18 }),
+    person('p-tiktok', 'خالد', 'تيك توك القرآن', 'dep-content',
+      'بيجهّز فيديوهات تيك توك\nبينزّلها في ميعادها\nبيتابع الأرقام بعد النزول', 'available', { from: 20, to: 2 }),
+    person('p-jobs', 'سارة', 'البحث عن شغل مدفوع', 'dep-jobs',
+      'بتدوّر على فرص مدفوعة\nبتراجع الفرص وتجيب اللي يستاهل\nبترتّب الأولويات حسب العائد', 'available', { always: true }),
+    person('p-office', 'عمر', 'بناء مكتب الشركة', 'dep-office',
+      'بيجهّز مساحة مكتب الشركة\nبيتابع التجهيزات والأثاث\nبيرتّب الملفات والأوراق', 'available', { from: 9, to: 17 }),
+    person('p-hr', 'هدى', 'متابعة الفريق (HR)', 'dep-people',
+      'بترصد المتأخر والمهام اللي محدش لمسها من فترة\nبترصد مين معندوش شغل مسند\nبترفع التقرير في لوحة اليوم', 'available', { from: 9, to: 17 }),
+    person('p-lead', 'طارق', 'تيم ليدر — توزيع ومتابعة', 'dep-people',
+      'بيوزّع المهام على الخمسة\nبيتابع اللي مستني حد يرد أو يسلّم\nبيقرر أولوية كل مهمة', 'available', { from: 9, to: 18 })
+  ];
+  people[people.length - 2].hr = true;
+  people[people.length - 1].lead = true;
+
+  const T = (id, title, project, ownerId, deptId, due, status, output, updDays) => ({
+    id, title, project, ownerId, deptId, due, status, output,
+    demo: false, history: [],
+    updatedAt: updDays ? new Date(Date.now() - updDays * 86400000).toISOString() : nowISO(),
+    createdAt: new Date(Date.now() - 6 * 86400000).toISOString()
+  });
+  const tasks = [
+    T('t-1', 'نشر نسخة الموبايل', 'تطبيق عقاري', 'p-app', 'dep-app', addDays(0), 'doing', 'لينك النسخة الجديدة شغال', 0),
+    T('t-2', 'مراجعة كود نسخة الموبايل', 'تطبيق عقاري', 'p-review', 'dep-app', addDays(1), 'review', 'موافقة أو ملاحظات مكتوبة', 0),
+    T('t-3', 'فيديو تيك توك s_065', 'المحتوى', 'p-tiktok', 'dep-content', addDays(2), 'new', 'الفيديو جاهز للنزول', 7),
+    T('t-4', 'قائمة فرص مدفوع عليها', 'شغل مدفوع', 'p-jobs', 'dep-jobs', addDays(-2), 'doing', 'قائمة فيها 5 فرص', 1),
+    T('t-6', 'إصلاح شاشة المقر على الموبايل', 'تطبيق عقاري', 'p-app', 'dep-app', addDays(-1), 'doing', 'المقر بيفتح على 3D على الموبايل', 0),
+    T('t-7', 'مراجعة سنابشوت شغلي معاك', 'تطبيق عقاري', 'p-review', 'dep-app', addDays(0), 'review', 'تأكيد الحقول والأسماء', 2)
+  ];
+
+  return {
+    version: 1,
+    company: 'عقاري ERP',
+    role: 'owner',
+    tab: 'office',
+    salesGoal: false,
+    departments, people,
+    projects: [{ id: 'prj-1', name: 'تطبيق عقاري' }, { id: 'prj-2', name: 'المحتوى' }, { id: 'prj-3', name: 'المكتب' }],
+    tasks, leads: [],
+    snapshot: {
+      updatedAt: nowISO(),
+      source: 'sample',
+      note: 'عينة توضيحية فقط — مفيش أي مزامنة تلقائية، والحالات مش محدّثة لوحدها.',
+      items: [
+        { name: 'أحمد', role: 'تطبيق عقاري — بناء وإصلاح التطبيق', title: 'تطبيق المقر الافتراضي 3D', status: 'قيد التنفيذ', owner: 'أحمد', updatedAt: nowISO(), note: 'النسخة اللي بتفتحها دلوقتي تحت التجربة' },
+        { name: 'مريم', role: 'مراجعة الكود — بتراجع كل تعديل قبل النزول', title: 'مراجعة تعديلات نسخة الموبايل', status: 'بانتظار المراجعة', owner: 'مريم', updatedAt: nowISO(), note: 'مفيش تعديل بينزل قبل مراجعتها' },
+        { name: 'خالد', role: 'تيك توك القرآن — تجهيز وتنزيل الفيديوهات', title: 'فيديو تيك توك s_065', status: 'بانتظار الدور', owner: 'خالد', updatedAt: nowISO(), note: 'الموعد 20 ديسمبر 1:00 م' },
+        { name: 'سارة', role: 'البحث عن شغل مدفوع', title: 'فرص مدفوعة هذا الأسبوع', status: 'قيد التنفيذ', owner: 'سارة', updatedAt: nowISO(), note: 'بتراجع الفرص وتجيب اللي يستاهل' },
+        { name: 'عمر', role: 'بناء مكتب الشركة', title: 'تجهيز مساحة مكتب الشركة', status: 'بانتظار قرارك', owner: 'عمر', updatedAt: nowISO(), note: 'محتاج قرار في المساحة قبل ما يكمّل' }
+      ]
+    },
+    integrations: [
+      { id: 'calendar', name: 'التقويم', connected: false },
+      { id: 'crm', name: 'نظام العملاء (CRM)', connected: false },
+      { id: 'tasks', name: 'إدارة مهام خارجية', connected: false },
+      { id: 'files', name: 'الملفات', connected: false },
+      { id: 'whatsapp', name: 'واتساب', connected: false }
+    ],
+    log: [{ at: nowISO(), text: 'تم تجهيز المقر بفريقك' }]
+  };
+}
+
+function demoCompanyState() {
   const dep = (id, name, color, slot) => ({ id, name, color, slot });
   const departments = [
     dep('dep-admin',   'إدارة',          '#5b8def', 0),
     dep('dep-ops',     'تشغيل',          '#22b8a6', 1),
     dep('dep-exec',    'تنفيذ',          '#e0a336', 2),
     dep('dep-sales',   'تسويق ومبيعات',  '#d2669c', 3),
-    dep('dep-support', 'خدمة عملاء',     '#8a7df0', 4)
+    dep('dep-support', 'خدمة عملاء',     '#8a7df0', 4),
+    dep('dep-hr',      'الموارد البشرية', '#7fb3a8', 6)
   ];
   const person = (id, name, title, deptId, kind, resp, avail) => ({
     id, name, title, deptId, kind,
@@ -499,21 +624,26 @@ function demoState() {
     updatedAt: nowISO()
   });
   const people = [
-    person('p-admin', 'مدير المكتب (ديمو)', 'مدير المكتب', 'dep-admin', 'human',
+    person('p-admin', 'أحمد (ديمو)', 'مدير المكتب', 'dep-admin', 'human',
       'مراجعة العقود قبل الاعتماد\nقرارات الأسعار والاستثناءات\nمتابعة أهداف التسليم الأسبوعية', 'busy'),
-    person('p-ops', 'مسؤول التشغيل (ديمو)', 'مسؤول تشغيل', 'dep-ops', 'human',
+    person('p-ops', 'محمود (ديمو)', 'مسؤول تشغيل', 'dep-ops', 'human',
       'تجهيز أوراق الوحدات والتراخيص\nتنسيق المواعيد مع التنفيذ\nتحديث حالة الوحدة في النظام', 'available'),
-    person('p-exec', 'مهندس التنفيذ (ديمو)', 'مهندس تنفيذ', 'dep-exec', 'human',
+    person('p-exec', 'كريم (ديمو)', 'مهندس تنفيذ', 'dep-exec', 'human',
       'استلام الوحدات من التشغيل\nتسليم الوحدة للعميل ومحضر الاستلام\nرفع صور التسليم', 'busy'),
-    person('p-exec2', 'منسق تسليم (شخصية عرض)', 'منسق تسليم', 'dep-exec', 'display',
+    person('p-exec2', 'سلمى (شخصية عرض)', 'منسق تسليم', 'dep-exec', 'display',
       'متابعة مواعيد التسليم\nتنبيه الفريق قبل الموعد بيوم', 'available'),
-    person('p-sales', 'مسؤول المبيعات (ديمو)', 'مسؤول مبيعات', 'dep-sales', 'human',
+    person('p-sales', 'منة (ديمو)', 'مسؤول مبيعات', 'dep-sales', 'human',
       'متابعة العملاء المحتملين\nتجهيز عروض الأسعار\nتحديث مرحلة كل عميل', 'available'),
-    person('p-support', 'مسؤول خدمة العملاء (ديمو)', 'مسؤول متابعة عملاء', 'dep-support', 'human',
+    person('p-support', 'يوسف (ديمو)', 'مسؤول متابعة عملاء', 'dep-support', 'human',
       'استقبال شكاوى العملاء والرد خلال يوم\nتحويل الشكوى للقسم المسؤول\nإغلاق الشكوى بعد التأكيد', 'away'),
-    person('p-ai', 'مساعد AI (غير مربوط)', 'مساعد ذكي', 'dep-admin', 'ai',
-      'غير مربوط بأي خدمة حاليًا — لا ينفّذ ولا يرسل أي شيء', 'away')
+    person('p-ai', 'المساعد (غير مربوط)', 'مساعد AI', 'dep-admin', 'ai',
+      'غير مربوط بأي خدمة حاليًا — لا ينفّذ ولا يرسل أي شيء', 'away'),
+    person('p-site', 'سيف (ديمو)', 'مهندس موقع', 'dep-exec', 'human',
+      'متابعة التنفيذ في الموقع\nاستلام مواد', 'available'),
+    person('p-hr', 'هدى (ديمو)', 'مسؤول متابعة الفريق (HR)', 'dep-hr', 'human',
+      'ترصد المتأخر والمهام اللي محدش لمسها من فترة\nترصد مين معندوش شغل مسند\nترفعها في لوحة اليوم كل صباح', 'available')
   ];
+  people[people.length - 1].hr = true;
   const projects = [
     { id: 'prj-1', name: 'مشروع النخيل' },
     { id: 'prj-2', name: 'مشروع جاردن سيتي' },
@@ -531,6 +661,8 @@ function demoState() {
     task('t-5', 'شكوى عميل بخصوص تأخير التسليم', 'مشروع جاردن سيتي', 'p-support', 'dep-support', addDays(0), 'new', 'رد مكتوب للعميل + إجراء تصحيحي'),
     task('t-6', 'تحديث لوحة المبيعات الأسبوعية', 'مشروع الواحة', 'p-sales', 'dep-sales', addDays(-3), 'done', 'لوحة محدّثة')
   ];
+  /* ديمو: مهمة محدش لمسها من 6 أيام */
+  tasks.find(t => t.id === 't-3').updatedAt = new Date(Date.now() - 6 * 86400000).toISOString();
   const leads = [
     { id: 'l-1', name: 'عميل ديمو ١', company: 'شركة تجارية', stage: 'عرض سعر', lastContact: addDays(-1), nextAction: 'متابعة العرض', nextDate: addDays(2), ownerId: 'p-sales', demo: true },
     { id: 'l-2', name: 'عميل ديمو ٢', company: 'مكتب استثمار', stage: 'تم التواصل', lastContact: addDays(-4), nextAction: 'تحديد موعد زيارة', nextDate: addDays(1), ownerId: 'p-sales', demo: true },
@@ -549,11 +681,11 @@ function demoState() {
       source: 'sample',
       note: 'عينة توضيحية فقط — مفيش أي مزامنة تلقائية، والحالات مش محدّثة لوحدها.',
       items: [
-        { title: 'تطبيق المقر الافتراضي 3D', status: 'قيد التنفيذ', owner: 'Instinct', updatedAt: nowISO(), note: 'النسخة الأولى تحت الاختبار' },
-        { title: 'فيديو تيك توك s_065', status: 'بانتظار الدور', owner: 'Instinct', updatedAt: nowISO(), note: 'الموعد 20 ديسمبر 1:00 م' },
-        { title: 'فحص مساحة الجيميل', status: 'مكتمل', owner: 'Instinct', updatedAt: nowISO(), note: 'الجيميل مش هو اللي واخد المساحة' },
-        { title: 'رفع تحديثات realstate-map', status: 'متوقف', owner: 'Instinct', updatedAt: nowISO(), note: 'أداة المتصفح واقعة' },
-        { title: 'ليستة الأسعار (58 وحدة مختلفة)', status: 'بانتظار قرارك', owner: 'انت', updatedAt: nowISO(), note: 'الشيت ولا النظام؟' }
+        { name: 'أحمد', role: 'تطبيق عقاري — بناء وإصلاح التطبيق', title: 'تطبيق المقر الافتراضي 3D', status: 'قيد التنفيذ', owner: 'أحمد', updatedAt: nowISO(), note: 'النسخة اللي بتفتحها دلوقتي تحت التجربة' },
+        { name: 'مريم', role: 'مراجعة الكود — تراجع كل تعديل قبل النزول', title: 'مراجعة تعديلات نسخة الموبايل', status: 'بانتظار المراجعة', owner: 'مريم', updatedAt: nowISO(), note: 'مفيش تعديل بينزل قبل مراجعتها' },
+        { name: 'خالد', role: 'تيك توك القرآن — تجهيز وتنزيل الفيديوهات', title: 'فيديو تيك توك s_065', status: 'بانتظار الدور', owner: 'خالد', updatedAt: nowISO(), note: 'الموعد 20 ديسمبر 1:00 م' },
+        { name: 'سارة', role: 'البحث عن شغل مدفوع', title: 'فرص مدفوعة هذا الأسبوع', status: 'قيد التنفيذ', owner: 'سارة', updatedAt: nowISO(), note: 'بتراجع الفرص وتجيب اللي يستاهل' },
+        { name: 'عمر', role: 'بناء مكتب الشركة', title: 'تجهيز مساحة مكتب الشركة', status: 'بانتظار قرارك', owner: 'عمر', updatedAt: nowISO(), note: 'محتاج قرار في المساحة قبل ما يكمّل' }
       ]
     },
     integrations: [
@@ -576,19 +708,13 @@ function loadState() {
   let raw = null;
   try { raw = localStorage.getItem(KEY); }
   catch (e) { storageOK = false; }
-  if (!raw && typeof window !== 'undefined' && window.innerWidth < 820) {
-    /* first visit on a phone: open the 2D board, the 3D view is heavier there */
-    const fresh = demoState();
-    fresh.tab = 'map';
-    return fresh;
-  }
   if (raw) {
     try {
       const s = JSON.parse(raw);
       if (s && Array.isArray(s.people) && Array.isArray(s.tasks)) return normalize(s);
     } catch (e) { /* corrupted -> demo */ }
   }
-  return demoState();
+  return defaultState();
 }
 
 function normalize(s) {
@@ -637,6 +763,53 @@ const isDueToday = (t) => t.status !== 'done' && t.due === todayISO();
 function deptColor(id) {
   const d = deptById(id);
   return d ? d.color : '#5b8def';
+}
+
+/* ---------------- HR supervision (computed from real task data) ---------------- */
+const STALE_DAYS = 3;
+function hrReport() {
+  const late = [], stale = [];
+  state.tasks.filter(t => t.status !== 'done').forEach(t => {
+    const owner = personById(t.ownerId);
+    const d = t.due ? daysFromToday(t.due) : null;
+    if (d !== null && d < 0) late.push({ task: t, person: owner, days: Math.abs(d) });
+    const upd = t.updatedAt ? new Date(t.updatedAt) : null;
+    const idleDays = daysSince(t.updatedAt);
+    if (idleDays >= STALE_DAYS) stale.push({ task: t, person: owner, days: idleDays });
+  });
+  late.sort((a, b) => b.days - a.days);
+  stale.sort((a, b) => b.days - a.days);
+
+  const team = state.people.filter(p => p.kind === 'human' && !p.hr && !p.lead);
+  const perPerson = team.map(person => {
+    const open = openTasksOfPerson(person.id);
+    const myLate = open.filter(isOverdue)
+      .map(t => ({ task: t, days: Math.abs(daysFromToday(t.due)) }))
+      .sort((a, b) => b.days - a.days);
+    const myStale = open.filter(t => daysSince(t.updatedAt) >= STALE_DAYS)
+      .map(t => ({ task: t, days: daysSince(t.updatedAt) }))
+      .sort((a, b) => b.days - a.days);
+    const lines = [];
+    myLate.forEach(x => lines.push('متأخر: ' + x.task.title + ' — كان مستحق ' + fmtDate(x.task.due) + ' (متأخر ' + x.days + ' يوم)'));
+    myStale.forEach(x => lines.push('مفيش تحديث: ' + x.task.title + ' — آخر تحديث ' + fmtDate(x.task.updatedAt) + ' (بقاله ' + x.days + ' يوم)'));
+    if (!open.length) lines.push('مفيش شغل مسند');
+    return { person, open: open.length, late: myLate, stale: myStale, lines };
+  });
+
+  return { late, stale, perPerson, idle: perPerson.filter(r => r.open === 0).map(r => r.person) };
+}
+
+/* التيم ليدر: مين مستني مين، وبقاله قد إيه */
+function leadReport() {
+  return state.tasks
+    .filter(t => t.status !== 'done' && (t.status === 'new' || t.status === 'review'))
+    .map(t => ({
+      task: t,
+      person: personById(t.ownerId),
+      days: daysSince(t.updatedAt),
+      waitingOn: t.status === 'review' ? 'مستنية مراجعة' : 'مستنية حد يبدأ'
+    }))
+    .sort((a, b) => b.days - a.days);
 }
 
 /* ---------------- toast / modal ---------------- */
@@ -762,8 +935,37 @@ function renderSidePanel() {
     if (state.tab === 'map' && isOffice) { host.hidden = true; return; }
     host.hidden = false;
     if (selection.type === 'person') renderPersonCard(host, personById(selection.id));
+    else if (selection.type === 'snap') renderSnapCard(host, (state.snapshot.items || [])[selection.index]);
     else renderDeptCard(host, deptById(selection.id));
   });
+}
+
+function renderSnapCard(host, it) {
+  if (!it) { host.hidden = true; return; }
+  host.appendChild(el('div', { class: 'panel-head' },
+    el('div', {},
+      el('h3', {}, it.name || 'بدون اسم'),
+      el('div', { class: 'panel-sub' }, it.role || '')
+    ),
+    el('button', { type: 'button', class: 'icon', 'aria-label': 'إغلاق', onclick: () => { selection = null; renderSidePanel(); } }, '×')
+  ));
+  host.appendChild(el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px' },
+    el('span', { class: 'badge demo' }, 'شغلي معاك — سنابشوت يدوي')
+  ));
+  host.appendChild(el('div', { class: 'panel-section' },
+    el('h4', {}, 'شغال على إيه دلوقتي'),
+    el('div', { class: 'row-item' },
+      el('div', {}, it.title || 'مفيش عنصر'),
+      el('div', { class: 'sub' },
+        el('span', { class: 'stage', style: 'border-color:' + snapshotTone(it.status) + ';color:' + snapshotTone(it.status) }, it.status || '—'))
+    ),
+    el('div', { class: 'empty' }, it.note || 'مفيش ملاحظة.')
+  ));
+  host.appendChild(el('div', { class: 'panel-section' },
+    el('h4', {}, 'من فين البيانات دي'),
+    el('div', { class: 'empty' }, 'من سنابشوت شغلي معاك اللي انت أو أنا بنحدّثه بإيدينا — مش قراءة مباشرة من أي خدمة.'),
+    el('button', { type: 'button', class: 'ghost', onclick: () => { selection = null; setTab('mywork'); } }, 'افتح شغلي معاك')
+  ));
 }
 
 function renderPersonCard(host, p) {
@@ -782,8 +984,25 @@ function renderPersonCard(host, p) {
     el('button', { type: 'button', class: 'icon', 'aria-label': 'إغلاق', onclick: () => { selection = null; renderSidePanel(); } }, '×')
   ));
 
+  if (canEdit) {
+    host.appendChild(el('button', {
+      type: 'button', class: 'primary wide',
+      onclick: () => taskModal(null, { ownerId: p.id, deptId: p.deptId })
+    }, 'أسند مهمة لـ ' + p.name));
+  }
+
+  if (p.kind !== 'ai') {
+    host.appendChild(el('a', {
+      class: 'primary wide', href: waLink(p), target: '_blank', rel: 'noopener',
+      style: 'display:block;text-align:center;margin-top:6px;text-decoration:none'
+    }, 'كلّمه على واتساب'));
+    host.appendChild(el('div', { class: 'empty', style: 'margin-top:4px;font-size:12px' },
+      'بيفتح رسالة واتساب ليك انت مبدوءة بـ «' + p.name + ': » — مش شات جوه التطبيق. انت اللي تكتب الباقي وتتبعت، والرد يوصلك على واتساب.'));
+  }
+
   host.appendChild(el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px' },
     availabilityPill(p),
+    el('span', { class: 'badge' }, (isOnDuty(p) ? 'في الدوام' : 'بره الدوام') + ' · ' + hoursLabel(p)),
     el('span', { class: 'badge ' + (KIND[p.kind] || KIND.human).cls }, (KIND[p.kind] || KIND.human).label),
     p.demo ? el('span', { class: 'badge demo' }, 'ديمو') : ''
   ));
@@ -806,6 +1025,32 @@ function renderPersonCard(host, p) {
         el('li', {}, el('span', { class: 'bullet' }, '•'), el('span', {}, r)))
     )
   ));
+
+  if (p.hr) {
+    const rep = hrReport();
+    host.appendChild(el('div', { class: 'panel-section' },
+      el('h4', {}, 'متابعة الفريق'),
+      el('div', { class: 'empty', style: 'margin-bottom:8px' }, 'محسوب من المهام اللي في المقر. بترصد الشغل وبتنبّه — مش بتعاقب حد.'),
+      el('div', {}, rep.perPerson.map(row => el('div', { class: 'row-item' },
+        el('div', {}, row.person.name + ' · ' + row.person.title),
+        el('div', { class: 'sub' }, row.lines.map(l => el('span', {}, l)))
+      )))
+    ));
+  }
+
+  if (p.lead) {
+    const rows = leadReport();
+    const box = el('div', { class: 'panel-section' },
+      el('h4', {}, 'متابعة التوزيع'),
+      el('div', { class: 'empty', style: 'margin-bottom:8px' },
+        'المهام اللي واقفة مستنية حد، وبقالها قد إيه من آخر تحديث.'));
+    if (!rows.length) box.appendChild(el('div', { class: 'empty' }, 'مفيش مهام واقفة.'));
+    rows.forEach(r => box.appendChild(el('div', { class: 'row-item' },
+      el('div', {}, r.task.title + ' — ' + (r.person ? r.person.name : 'بدون مسؤول')),
+      el('div', { class: 'sub' }, el('span', {}, r.waitingOn + ' · بقالها ' + (r.days >= 900 ? 'من غير تاريخ' : r.days + ' يوم') + ' · آخر تحديث ' + fmtDate(r.task.updatedAt)))
+    )));
+    host.appendChild(box);
+  }
 
   host.appendChild(el('div', { class: 'panel-section' },
     el('h4', {}, 'المهام الحالية (' + open.length + ')'),
@@ -842,6 +1087,13 @@ function renderDeptCard(host, d) {
     ),
     el('button', { type: 'button', class: 'icon', 'aria-label': 'إغلاق', onclick: () => { selection = null; renderSidePanel(); } }, '×')
   ));
+
+  if (state.role === 'owner') {
+    host.appendChild(el('button', {
+      type: 'button', class: 'primary wide',
+      onclick: () => taskModal(null, { deptId: d.id })
+    }, 'أسند مهمة لقسم ' + d.name));
+  }
 
   host.appendChild(el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px' },
     STATUS_ORDER.map(k => el('span', { class: 'pill' },
@@ -1018,8 +1270,13 @@ function setStatus(t, status) {
 /* ---------------- task modal ---------------- */
 function taskModal(task, defaults) {
   const isEdit = !!task;
+  let presetOwner = (defaults && defaults.ownerId) || '';
+  if (!presetOwner && defaults && defaults.deptId) {
+    const first = state.people.find(x => x.deptId === defaults.deptId && x.kind === 'human');
+    if (first) presetOwner = first.id;
+  }
   const t = task ? Object.assign({}, task) : {
-    title: '', project: '', ownerId: (defaults && defaults.ownerId) || '',
+    title: '', project: '', ownerId: presetOwner,
     deptId: (defaults && defaults.deptId) || '', due: todayISO(),
     status: 'new', output: ''
   };
@@ -1194,6 +1451,25 @@ function renderToday() {
   grid.appendChild(todayCard('متأخرة', late, 'لا شيء متأخر.'));
   grid.appendChild(todayCard('المطلوب اليوم', today, 'لا شيء مستحق اليوم.'));
   grid.appendChild(todayCard('بانتظار قرار المالك', review, 'لا شيء ينتظر قرارك.', true));
+
+  const rep = hrReport();
+  const hrCard = el('div', { class: 'today-card' },
+    el('h3', {}, 'تقرير الفريق (HR)', el('span', { class: 'n' }, String(rep.late.length + rep.stale.length + rep.idle.length))),
+    el('div', { class: 'empty', style: 'margin-bottom:8px' }, 'محسوب من المهام اللي في المقر. بترصد الشغل وبتنبّه — مش بتعاقب حد.'));
+  rep.perPerson.forEach(row => hrCard.appendChild(el('div', { class: 'row-item' },
+    el('div', {}, row.person.name + ' · ' + row.person.title),
+    el('div', { class: 'sub' }, row.lines.map(l => el('span', {}, l))))));
+  grid.appendChild(hrCard);
+
+  const lead = leadReport();
+  const leadCard = el('div', { class: 'today-card' },
+    el('h3', {}, 'التيم ليدر: مين مستني مين', el('span', { class: 'n' }, String(lead.length))),
+    el('div', { class: 'empty', style: 'margin-bottom:8px' }, 'المهام الواقفة مستنية حد، وعدد الأيام من آخر تحديث.'));
+  if (!lead.length) leadCard.appendChild(el('div', { class: 'empty' }, 'مفيش مهام واقفة.'));
+  lead.forEach(r => leadCard.appendChild(el('div', { class: 'row-item' },
+    el('div', {}, r.task.title + ' — ' + (r.person ? r.person.name : 'بدون مسؤول')),
+    el('div', { class: 'sub' }, el('span', {}, r.waitingOn + ' · بقالها ' + (r.days >= 900 ? 'من غير تاريخ' : r.days + ' يوم'))))));
+  grid.appendChild(leadCard);
 
   const logCard = el('div', { class: 'today-card' }, el('h3', {}, 'آخر التحديثات'));
   if (!state.log.length) logCard.appendChild(el('div', { class: 'empty' }, 'لا يوجد نشاط بعد.'));
@@ -1452,9 +1728,9 @@ function renderSettings() {
     el('div', {}, 'البيانات التجريبية'),
     el('div', { style: 'display:flex;gap:6px' },
       mkBtn('حذف التجريبي', deleteDemoData),
-      mkBtn('استعادة الديمو', () => confirmDelete('استعادة البيانات التجريبية؟ البيانات الحالية هتتغير.', () => {
+      mkBtn('استرجاع بيانات الديمو', () => confirmDelete('استعادة البيانات التجريبية؟ البيانات الحالية هتتغير.', () => {
         const keepRole = state.role;
-        state = demoState();
+        state = demoCompanyState();
         state.role = keepRole;
         save(); render(); toast('تم استرجاع البيانات التجريبية');
       }))
@@ -1749,8 +2025,10 @@ function renderMyWork() {
     return;
   }
   const table = el('table', {},
-    el('thead', {}, el('tr', {}, ['العنصر', 'الحالة', 'المسؤول', 'آخر تحديث', 'ملاحظة'].map(h => el('th', {}, h)))),
+    el('thead', {}, el('tr', {}, ['الاسم', 'بيعمل إيه', 'العنصر', 'الحالة', 'آخر تحديث', 'ملاحظة'].map(h => el('th', {}, h)))),
     el('tbody', {}, snap.items.map(it => el('tr', {},
+      el('td', {}, el('strong', {}, it.name || it.owner || '—')),
+      el('td', {}, it.role || '—'),
       el('td', {}, it.title || '—'),
       el('td', {}, el('span', { class: 'stage', style: 'border-color:' + snapshotTone(it.status) + ';color:' + snapshotTone(it.status) }, it.status || '—')),
       el('td', {}, it.owner || '—'),
@@ -1770,7 +2048,9 @@ function parseSnapshot(text) {
     source: 'imported',
     note: (data && data.note) || 'سنابشوت مستورد يدويًا',
     items: items.map(i => ({
-      title: String(i.title || i.name || 'بدون عنوان'),
+      name: String(i.name || i.owner || ''),
+      role: String(i.role || i.what || ''),
+      title: String(i.title || i.task || 'بدون عنوان'),
       status: String(i.status || ''),
       owner: String(i.owner || ''),
       updatedAt: i.updatedAt || null,
@@ -1785,10 +2065,10 @@ function snapshotModal() {
   ta.value = JSON.stringify({
     updatedAt: nowISO(),
     note: 'مثال: تحديث يدوي من Instinct',
-    items: [{ title: 'عنصر', status: 'قيد التنفيذ', owner: 'Instinct', updatedAt: nowISO(), note: 'تفاصيل' }]
+    items: [{ name: 'Instinct', role: 'مساعدك في الشغل', title: 'عنصر', status: 'قيد التنفيذ', updatedAt: nowISO(), note: 'تفاصيل' }]
   }, null, 2);
   body.appendChild(el('div', { class: 'empty' },
-    'الصق JSON فيه items (عنوان + حالة + مسؤول + آخر تحديث + ملاحظة). ده تحديث يدوي، مش اتصال حي.'));
+    'الصق JSON فيه items: name (الاسم) + role (بيعمل إيه) + title + status + updatedAt + note. ده تحديث يدوي، مش اتصال حي.'));
   body.appendChild(ta);
   openModal({
     title: 'لصق سنابشوت',
@@ -1830,7 +2110,7 @@ function importSnapshotFile() {
 }
 
 function loadSampleSnapshot() {
-  const sample = demoState().snapshot;
+  const sample = defaultState().snapshot;
   state.snapshot = sample;
   save(); render();
   toast('تم تحميل العينة التوضيحية');
@@ -1858,9 +2138,13 @@ const SLOTS = [
   { x: -9,   z: 2,   w: 7, d: 6 },
   { x: -1,   z: 2,   w: 7, d: 6 },
   { x: 6.5,  z: 2.5, w: 7, d: 5 },
-  { x: 9.5,  z: 7.2, w: 5, d: 2.6 }   /* شغلي معاك */
+  { x: 9.5,  z: 7.2, w: 5, d: 2.6 },  /* شغلي معاك */
+  { x: 4.6,  z: 7.2, w: 3.6, d: 2.6 }  /* الكوفي كورنر */
 ];
 const MYWORK_SLOT = 5;
+const COFFEE_SLOT = 6;
+const COFFEE_SPOT = { x: 4.6, z: 6.3 };
+const MEETING_SPOT = { x: 8, z: -4.2 };
 
 const FLOOR_W = 26, FLOOR_D = 18;
 const MEETING = { x: 8, z: -5, w: 7, d: 6 };
@@ -1879,6 +2163,9 @@ const Office3D = (function () {
   let camState = { theta: 0.05, phi: 0.86, radius: 29, tx: 0, ty: 0.8, tz: 1 };
   let camGoal = { theta: 0.05, phi: 0.86, radius: 29, tx: 0, ty: 0.8, tz: 1 };
   const pointers = new Map();
+  let walkers = [];
+  let lastT = 0;
+  let frames = 0;
   let dragging = false, dragMoved = 0, pinchStart = 0, pinchRadius = 0;
 
   /* ---------- helpers ---------- */
@@ -1894,30 +2181,40 @@ const Office3D = (function () {
     ctx.closePath();
   }
 
-  function makeLabel(text, color, scale) {
+  function makeLabel(text, color, scale, sub) {
     const c = document.createElement('canvas');
-    c.width = 512; c.height = 128;
+    const two = !!sub;
+    c.width = 512; c.height = two ? 168 : 128;
     const ctx = c.getContext('2d');
     ctx.clearRect(0, 0, c.width, c.height);
-    ctx.fillStyle = 'rgba(10,17,32,0.86)';
-    roundRect(ctx, 8, 26, 496, 76, 22);
+    ctx.fillStyle = 'rgba(10,17,32,0.88)';
+    roundRect(ctx, 8, two ? 12 : 26, 496, two ? 144 : 76, 22);
     ctx.fill();
     ctx.strokeStyle = color || '#3d8bfd';
     ctx.lineWidth = 4;
-    roundRect(ctx, 8, 26, 496, 76, 22);
+    roundRect(ctx, 8, two ? 12 : 26, 496, two ? 144 : 76, 22);
     ctx.stroke();
-    ctx.fillStyle = '#eef4ff';
-    ctx.font = 'bold 46px Cairo, Tahoma, Arial';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
-    ctx.fillText(text, 256, 66);
+    if (two) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 50px Cairo, Tahoma, Arial';
+      ctx.fillText(text, 256, 62);
+      ctx.fillStyle = '#b9c8e0';
+      ctx.font = '34px Cairo, Tahoma, Arial';
+      ctx.fillText(sub, 256, 116);
+    } else {
+      ctx.fillStyle = '#eef4ff';
+      ctx.font = 'bold 46px Cairo, Tahoma, Arial';
+      ctx.fillText(text, 256, 66);
+    }
     const tex = new THREE.CanvasTexture(c);
     tex.anisotropy = 4;
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
     const sp = new THREE.Sprite(mat);
-    const s = scale || 1;
-    sp.scale.set(3.6 * s, 0.9 * s, 1);
+    const sc = scale || 1;
+    sp.scale.set(3.6 * sc, (two ? 1.18 : 0.9) * sc, 1);
     return sp;
   }
 
@@ -1953,6 +2250,10 @@ const Office3D = (function () {
 
     zonesGroup = new THREE.Group(); scene.add(zonesGroup);
     peopleGroup = new THREE.Group(); scene.add(peopleGroup);
+
+    camState = Object.assign({}, overviewGoal());
+    camGoal = Object.assign({}, overviewGoal());
+    applyCamera();
 
     bindControls();
     resize();
@@ -2065,6 +2366,8 @@ const Office3D = (function () {
     recLabel.position.set(RECEPTION.x, 2.2, RECEPTION.z);
     scene.add(recLabel);
 
+    buildCoffeeCorner();
+
     /* plants */
     for (const [px, pz] of [[-12, 8], [12, 8], [-12, -8]]) {
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.24, 0.5, 10),
@@ -2087,14 +2390,20 @@ const Office3D = (function () {
       roughness: 0.75, metalness: 0.05,
       transparent: p.kind === 'display', opacity: p.kind === 'display' ? 0.65 : 1
     });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.46, 1.15, 12), bodyMat);
-    body.position.y = 0.78;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.58, 1.5, 14), bodyMat);
+    body.position.y = 1.0;
     g.add(body);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 12),
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 14),
       new THREE.MeshStandardMaterial({ color: isAi ? 0x9fc0ff : 0xf0d0b4, roughness: 0.6 }));
-    head.position.y = 1.62;
+    head.position.y = 2.05;
     g.add(head);
+
+    /* big invisible tap target: a finger on a phone should always hit the character */
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 8),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    hit.position.y = 1.1;
+    g.add(hit);
 
     if (isAi) {
       const halo = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.03, 8, 24),
@@ -2105,27 +2414,27 @@ const Office3D = (function () {
     }
 
     const availColor = (AVAIL[p.availability] || AVAIL.available).color;
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.52, 0.66, 24),
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.82, 24),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(availColor), transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.03;
     g.add(ring);
 
-    const label = makeLabel(p.name, dept ? dept.color : '#5b8def', 0.62);
-    label.position.set(0, 2.35, 0);
+    const label = makeLabel(p.name, dept ? dept.color : '#5b8def', 0.78, p.title || '');
+    label.position.set(0, 3.15, 0);
     g.add(label);
 
-    const desk = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.8),
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 0.9),
       new THREE.MeshStandardMaterial({ color: 0x2b3f60, roughness: 0.7 }));
-    desk.position.set(0, 0.72, 0.95);
+    desk.position.set(0, 0.86, 1.15);
     g.add(desk);
-    const deskLeg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.72, 0.12),
+    const deskLeg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.86, 0.12),
       new THREE.MeshStandardMaterial({ color: 0x1b2740 }));
-    deskLeg.position.set(0, 0.36, 0.95);
+    deskLeg.position.set(0, 0.43, 1.15);
     g.add(deskLeg);
-    const screen = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.44, 0.05),
+    const screen = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.05),
       new THREE.MeshStandardMaterial({ color: 0x0e1a2c, emissive: 0x14304f, emissiveIntensity: 0.9 }));
-    screen.position.set(0, 1.0, 0.98);
+    screen.position.set(0, 1.18, 1.18);
     g.add(screen);
 
     g.traverse(o => { o.userData = { kind: 'person', id: p.id }; });
@@ -2153,7 +2462,10 @@ const Office3D = (function () {
 
     clearGroup(zonesGroup);
     clearGroup(peopleGroup);
-    pickables = pickables.filter(o => o.userData && (o.userData.kind === 'board' || o.userData.kind === 'room'));
+    walkers = [];
+    pickables = pickables.filter(o => o.userData &&
+      (o.userData.kind === 'board' || o.userData.kind === 'room' || o.userData.kind === 'snap'));
+    /* person meshes are re-added on every sync below */
 
     state.departments.forEach(d => {
       const slot = SLOTS[d.slot] || SLOTS[0];
@@ -2169,15 +2481,18 @@ const Office3D = (function () {
       zonesGroup.add(zone);
       pickables.push(zone);
 
-      const label = makeLabel(d.name, d.color, 0.78);
-      label.position.set(slot.x, 2.55, slot.z - slot.d / 2 + 0.5);
+      const label = makeLabel(d.name, d.color, 0.8);
+      label.position.set(slot.x, 3.5, slot.z - slot.d / 2 + 0.5);
       zonesGroup.add(label);
 
       const staff = peopleOfDept(d.id);
       staff.forEach((p, i) => {
         const o = OFFSETS[i % OFFSETS.length];
         const pos = new THREE.Vector3(slot.x + o[0], 0, slot.z + o[1]);
-        peopleGroup.add(buildPerson(p, d, pos));
+        const person = buildPerson(p, d, pos);
+        peopleGroup.add(person);
+        person.traverse(o2 => { if (o2.isMesh) pickables.push(o2); });
+        registerWalker(person, p, pos, d.color);
       });
     });
 
@@ -2185,6 +2500,132 @@ const Office3D = (function () {
 
     drawBoard();
     if (boardTex) boardTex.needsUpdate = true;
+  }
+
+  /* ---------- الكوفي كورنر ---------- */
+  function buildCoffeeCorner() {
+    const slot = SLOTS[COFFEE_SLOT];
+    const g = new THREE.Group();
+
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(slot.w, 0.07, slot.d),
+      new THREE.MeshStandardMaterial({ color: 0xc98b4b, transparent: true, opacity: 0.2, roughness: 0.9 }));
+    floor.position.set(slot.x, 0.035, slot.z);
+    g.add(floor);
+
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 0.7),
+      new THREE.MeshStandardMaterial({ color: 0x3a2d1a, roughness: 0.8 }));
+    counter.position.set(slot.x, 0.5, slot.z - 0.75);
+    g.add(counter);
+
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 0.85),
+      new THREE.MeshStandardMaterial({ color: 0xe0a336, roughness: 0.5 }));
+    top.position.set(slot.x, 1.05, slot.z - 0.75);
+    g.add(top);
+
+    const machine = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.5),
+      new THREE.MeshStandardMaterial({ color: 0x1b2740, roughness: 0.6, metalness: 0.2 }));
+    machine.position.set(slot.x - 0.55, 1.5, slot.z - 0.75);
+    g.add(machine);
+
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff8a3d }));
+    lamp.position.set(slot.x - 0.55, 1.98, slot.z - 0.75);
+    g.add(lamp);
+
+    const table = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 16),
+      new THREE.MeshStandardMaterial({ color: 0x2b3f60 }));
+    table.position.set(slot.x + 1.15, 0.9, slot.z + 0.55);
+    g.add(table);
+    const tableLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.9, 10),
+      new THREE.MeshStandardMaterial({ color: 0x1b2740 }));
+    tableLeg.position.set(slot.x + 1.15, 0.45, slot.z + 0.55);
+    g.add(tableLeg);
+    [-0.55, 0.55].forEach(ox => {
+      const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.1, 12),
+        new THREE.MeshStandardMaterial({ color: 0x33456b }));
+      stool.position.set(slot.x + 1.15 + ox, 0.62, slot.z + 1.15);
+      g.add(stool);
+    });
+
+    const label = makeLabel('الكوفي كورنر', '#c98b4b', 0.7);
+    label.position.set(slot.x, 2.4, slot.z - 0.2);
+    g.add(label);
+
+    scene.add(g);
+  }
+
+  /* ---------- حركة الشخصيات: مكتب ⇄ كوفي ⇄ اجتماعات ---------- */
+  function registerWalker(group, p, base, color) {
+    const label = group.children.find(o => o.isSprite) || null;
+    walkers.push({
+      group, person: p, color, label,
+      base: base.clone(),
+      target: base.clone(),
+      moving: false,
+      wait: 2 + Math.random() * 10,
+      speed: 0.5 + Math.random() * 0.3,
+      dim: false
+    });
+  }
+
+  function pickWalkTarget(w) {
+    const r = Math.random();
+    if (r < 0.58) w.target = w.base.clone();
+    else if (r < 0.82) w.target = new THREE.Vector3(COFFEE_SPOT.x + (Math.random() * 1.4 - 0.7), 0, COFFEE_SPOT.z + (Math.random() * 0.6 - 0.3));
+    else w.target = new THREE.Vector3(MEETING_SPOT.x + (Math.random() * 2.2 - 1.1), 0, MEETING_SPOT.z + (Math.random() * 1.0 - 0.5));
+    w.moving = true;
+  }
+
+  function setDim(w, dim) {
+    if (w.dim === dim) return;
+    w.dim = dim;
+    w.group.traverse(o => {
+      if (!o.isMesh || !o.material) return;
+      if (o.material.opacity === 0) return;      /* the invisible tap target stays invisible */
+      o.material.transparent = true;
+      o.material.opacity = dim ? 0.62 : 1;
+    });
+    if (w.label) {
+      const y = w.label.position.y;
+      w.group.remove(w.label);
+      const next = makeLabel(w.person.name, w.color || '#5b8def', 0.78,
+        (w.person.title || '') + (dim ? ' — بره الدوام' : ''));
+      next.position.set(0, y, 0);
+      w.group.add(next);
+      w.label = next;
+    }
+  }
+
+  function updateWalkers(dt) {
+    for (let i = 0; i < walkers.length; i++) {
+      const w = walkers[i];
+      const on = isOnDuty(w.person);
+      setDim(w, !on);
+      if (!on) {
+        w.moving = false;
+        if (w.group.position.distanceTo(w.base) > 0.05) w.group.position.lerp(w.base, 0.1);
+        continue;
+      }
+      if (w.moving) {
+        const dx = w.target.x - w.group.position.x;
+        const dz = w.target.z - w.group.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.06) {
+          w.group.position.x = w.target.x;
+          w.group.position.z = w.target.z;
+          w.moving = false;
+          w.wait = 8 + Math.random() * 16;
+        } else {
+          const step = Math.min(dist, w.speed * dt);
+          w.group.position.x += (dx / dist) * step;
+          w.group.position.z += (dz / dist) * step;
+          w.group.rotation.y = Math.atan2(dx, dz);
+        }
+      } else {
+        w.wait -= dt;
+        if (w.wait <= 0) pickWalkTarget(w);
+      }
+    }
   }
 
   /* ---------- room: شغلي معاك ---------- */
@@ -2220,11 +2661,30 @@ const Office3D = (function () {
 
     const desk = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.72, 0.7),
       new THREE.MeshStandardMaterial({ color: 0x2b3f60, roughness: 0.7 }));
-    desk.position.set(slot.x, 0.36, slot.z + 0.7);
+    desk.position.set(slot.x, 0.36, slot.z - 0.75);
     g.add(desk);
 
     zonesGroup.add(g);
     pickables.push(floor, screen);
+
+    /* the five people he actually works with, from the شغلي معاك snapshot */
+    const items = ((state.snapshot && state.snapshot.items) || []).slice(0, 5);
+    const roomDept = { color: '#e0a336' };
+    items.forEach((it, i) => {
+      const x = slot.x - 1.75 + i * 0.88;
+      const pseudo = {
+        id: 'snap-' + i,
+        name: it.name || 'بدون اسم',
+        title: it.role || '',
+        kind: 'human',
+        availability: 'available'
+      };
+      const person = buildPerson(pseudo, roomDept, new THREE.Vector3(x, 0, slot.z + 0.75));
+      person.scale.setScalar(0.92);
+      person.traverse(o => { o.userData = { kind: 'snap', index: i }; });
+      peopleGroup.add(person);
+      person.traverse(o => { if (o.isMesh) pickables.push(o); });
+    });
   }
 
   function drawRoomScreen(canvas) {
@@ -2261,8 +2721,8 @@ const Office3D = (function () {
       ctx.fill();
       ctx.fillStyle = '#e8eef9';
       ctx.font = '24px Cairo, Tahoma, Arial';
-      let line = it.title + ' — ' + (it.status || '');
-      if (line.length > 40) line = line.slice(0, 39) + '…';
+      let line = (it.name ? it.name + ' — ' : '') + it.title + ' · ' + (it.status || '');
+      if (line.length > 42) line = line.slice(0, 41) + '…';
       ctx.fillText(line, W - 66, y);
     });
   }
@@ -2345,7 +2805,13 @@ const Office3D = (function () {
     camera.lookAt(c.tx, c.ty, c.tz);
   }
 
-  function focusOverview() { setCamera({ theta: 0.05, phi: 0.86, radius: 29, tx: 0, ty: 0.8, tz: 1 }); }
+  function overviewGoal() {
+    const small = (window.innerWidth || 1024) < 820;
+    return small
+      ? { theta: 0.05, phi: 0.95, radius: 30, tx: -0.5, ty: 0.5, tz: 2.4 }
+      : { theta: 0.05, phi: 0.86, radius: 29, tx: 0, ty: 0.8, tz: 1 };
+  }
+  function focusOverview() { setCamera(overviewGoal()); }
   function focusBoard()    { setCamera({ theta: 0, phi: 1.05, radius: 11, tx: 0, ty: 2.1, tz: -FLOOR_D / 2 }); }
   function focusMeeting()  { setCamera({ theta: 0.25, phi: 0.95, radius: 14, tx: MEETING.x, ty: 1.0, tz: MEETING.z }); }
   function focusReception(){ setCamera({ theta: 0, phi: 0.95, radius: 13, tx: RECEPTION.x, ty: 1.0, tz: RECEPTION.z }); }
@@ -2443,6 +2909,10 @@ const Office3D = (function () {
       focusDept(ud.id);
     } else if (ud.kind === 'board') {
       setTab('board');
+    } else if (ud.kind === 'snap') {
+      selection = { type: 'snap', index: ud.index };
+      renderSidePanel();
+      focusMyWork();
     } else if (ud.kind === 'room') {
       setTab('mywork');
     }
@@ -2460,6 +2930,11 @@ const Office3D = (function () {
 
   function animate() {
     requestAnimationFrame(animate);
+    frames++;
+    const nowMs = performance.now();
+    const dt = lastT ? Math.min(0.1, (nowMs - lastT) / 1000) : 0.016;
+    lastT = nowMs;
+    if (walkers.length) updateWalkers(dt);
     camState.theta += (camGoal.theta - camState.theta) * 0.12;
     camState.phi += (camGoal.phi - camState.phi) * 0.12;
     camState.radius += (camGoal.radius - camState.radius) * 0.12;
@@ -2484,7 +2959,19 @@ const Office3D = (function () {
     });
   });
 
-  return { sync, resize, focusOverview, focusDept, focusPerson, focusBoard, focusMeeting, focusReception, focusMyWork };
+  function debugWalkers() {
+    return walkers.map(w => ({
+      name: w.person.name,
+      frames: frames,
+      x: +w.group.position.x.toFixed(2),
+      z: +w.group.position.z.toFixed(2),
+      moving: w.moving,
+      duty: isOnDuty(w.person),
+      wait: +w.wait.toFixed(1)
+    }));
+  }
+
+  return { sync, resize, focusOverview, focusDept, focusPerson, focusBoard, focusMeeting, focusReception, focusMyWork, debugWalkers };
 })();
 
 </script>
