@@ -1573,7 +1573,7 @@ function renderToday() {
     el('h3', {}, 'تقرير الفريق (HR)', el('span', { class: 'n' }, String(rep.late.length + rep.stale.length + rep.idle.length))),
     el('div', { class: 'empty', style: 'margin-bottom:8px' }, 'محسوب من المهام اللي في المقر. بترصد الشغل وبتنبّه — مش بتعاقب حد.'));
   rep.perPerson.forEach(row => hrCard.appendChild(el('div', { class: 'row-item' },
-    el('div', {}, row.person.name + ' · ' + row.person.title),
+     el('div', {}, row.person.name + ' · ' + row.person.title),
     el('div', { class: 'sub' }, row.lines.map(l => el('span', {}, l))))));
   grid.appendChild(hrCard);
 
