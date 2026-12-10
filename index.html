@@ -611,6 +611,31 @@ html[data-tab="office"] .office-hud{max-width:min(56%,380px)}
   border: 1px dashed rgba(224,163,54,.45);
 }
 
+/* ---------------- بوابة الدخول ---------------- */
+body.gate-on #app { display: none !important; }
+.gate {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  background: radial-gradient(1200px 600px at 70% -10%, #16233a 0%, #0b1220 60%);
+}
+.gate-card {
+  width: 100%; max-width: 420px;
+  background: #121c2e; border: 1px solid #24344f; border-radius: 18px;
+  padding: 22px; display: flex; flex-direction: column; gap: 10px;
+  box-shadow: 0 24px 60px rgba(0,0,0,.45);
+}
+.gate-logo {
+  align-self: flex-start; width: 46px; height: 46px; border-radius: 13px;
+  display: grid; place-items: center; font-weight: 700; font-size: 13px;
+  background: linear-gradient(140deg,#e0a336,#b9752a); color: #1a1206;
+}
+.gate-card h2 { font-size: 20px; }
+.gate-sub { margin: 0 0 6px; font-size: 13.5px; line-height: 1.6; color: #94a5c1; }
+.gate-msg { font-size: 13px; color: #ffc9c9; min-height: 18px; }
+.gate-note { font-size: 12px; color: #6f7f99; line-height: 1.5; }
+@media (max-width: 480px) { .gate-card { padding: 18px; border-radius: 16px; } }
+
 </style>
 </head>
 <body>
@@ -1365,6 +1390,7 @@ function renderChrome() {
 
 /* ---------------- global render ---------------- */
 function render() {
+  if (gateLocked()) return;   /* مفيش أي رسم بيانات قبل دخول المالك */
   if (state.tab === 'leads' && !state.salesGoal) state.tab = 'board';
   renderChrome();
   if (state.tab === 'floor') renderFloor();
@@ -1672,6 +1698,72 @@ function renderQuickNav() {
   }, 'نظرة عامة'));
 }
 
+
+/* ---------------- بوابة دخول المالك ----------------
+   الصفحة عامة، فمفيش أي بيانات تترسم قبل دخول المالك بحساب حقيقي.
+   الزائر المجهول بيشوف شاشة الدخول بس. */
+let gateOpen = true;
+function gateLocked() { return gateOpen; }
+
+function officeGateUnlock() {
+  gateOpen = false;
+  const g = document.getElementById('ownerGate');
+  if (g) g.remove();
+  document.body.classList.remove('gate-on');
+  try { render(); } catch (e) { /* ignore */ }
+}
+window.officeGateUnlock = officeGateUnlock;
+
+function officeGateShow() {
+  gateOpen = true;
+  document.body.classList.add('gate-on');
+  if (document.getElementById('ownerGate')) return;
+  const g = el('div', { id: 'ownerGate', class: 'gate' });
+  const card = el('div', { class: 'gate-card' });
+  card.appendChild(el('div', { class: 'gate-logo' }, 'عقاري ERP'));
+  card.appendChild(el('h2', {}, 'دخول المالك'));
+  card.appendChild(el('p', { class: 'gate-sub' },
+    'المقر ده بيانات شغل حقيقية. النص مش ظاهر غير لصاحب الحساب. ادخل بحسابك عشان تفتح المقر.'));
+  const fEmail = el('input', { type: 'email', placeholder: 'البريد الإلكتروني', autocomplete: 'username', dir: 'ltr' });
+  const fPass = el('input', { type: 'password', placeholder: 'كلمة السر', autocomplete: 'current-password', dir: 'ltr' });
+  const msg = el('div', { class: 'gate-msg' }, '');
+  const btn = el('button', { type: 'button', class: 'primary wide', onclick: async () => {
+    msg.textContent = 'بيدخل...';
+    btn.disabled = true;
+    const r = await (window.officeBridgeSignIn ? window.officeBridgeSignIn(fEmail.value, fPass.value) : Promise.resolve({ ok: false, err: 'no-bridge' }));
+    btn.disabled = false;
+    if (r && r.ok) { msg.textContent = ''; officeGateUnlock(); }
+    else msg.textContent = 'الدخول ما نجحش: ' + ((r && r.err) || 'خطأ');
+  } }, 'دخول');
+  fPass.addEventListener('keydown', (e) => { if (e.key === 'Enter') btn.click(); });
+  card.appendChild(el('label', { class: 'field' }, 'البريد', fEmail));
+  card.appendChild(el('label', { class: 'field' }, 'كلمة السر', fPass));
+  card.appendChild(btn);
+  card.appendChild(msg);
+  card.appendChild(el('div', { class: 'gate-note' },
+    'مفيش حساب لسه؟ الحساب بيتعمل من إعدادات المشروع (Firebase Authentication).'));
+  g.appendChild(card);
+  document.body.appendChild(g);
+}
+window.officeGateShow = officeGateShow;
+
+/* لو المالك داخل بالفعل (جلسة محفوظة) البوابة تتفتح لوحدها */
+function officeGateBoot() {
+  officeGateShow();
+  let tries = 0;
+  const t = setInterval(() => {
+    tries++;
+    if (window.officeBridge && officeBridge.owner === true) { clearInterval(t); officeGateUnlock(); return; }
+    if (window.officeBridge && officeBridge.state === 'error') {
+      clearInterval(t);
+      const m = document.querySelector('#ownerGate .gate-msg');
+      if (m) m.textContent = 'مفيش اتصال بالسيرفر دلوقتي. جرّب تدخل تاني.';
+      return;
+    }
+    if (tries > 40) clearInterval(t);   /* ~16 ثانية وبعدها نسيب الفورم */
+  }, 400);
+}
+
 /* ---------------- boot ---------------- */
 document.addEventListener('DOMContentLoaded', () => {
   $$('#roleSwitch button').forEach(b => b.addEventListener('click', () => setRole(b.dataset.role)));
@@ -1679,8 +1771,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#modalBackdrop').addEventListener('click', (e) => { if (e.target === $('#modalBackdrop')) closeModal(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modalBackdrop').hidden) closeModal(); });
   $('#btnDeleteDemo').addEventListener('click', deleteDemoData);
-  save();   /* persist the initial state so the first visit is durable too */
-  render();
+  officeGateBoot();   /* مفيش render قبل دخول المالك */
 });
 
 </script>
@@ -5055,6 +5146,7 @@ function floorClock(iso) {
 /* تقرير المهمة: آخر كلام العامل على المهمة نفسها، وإلا آخر رسالة منه */
 function floorTaskOutcome(t) {
   if (!t) return '';
+  if (typeof ownerUnlocked === 'function' && !ownerUnlocked()) return '';
   const lines = (typeof window.officeFeedLines === 'function' && t.bridgeId) ? window.officeFeedLines(t.bridgeId) : [];
   if (lines.length) return String(lines[lines.length - 1].text || '').trim();
   /* مهمة على الجهاز: نقرا نتيجتها المكتوبة، مش أي رسالة تانية للشخص */
@@ -6122,7 +6214,7 @@ function floorOpenPerson(id) {
   })();
   const workBox = el('div', { class: 'fl-working' + (cur ? '' : (lastDone ? ' done' : '')) });
   workBox.appendChild(el('div', { class: 'fl-working-head' }, cur ? 'شغال على' : (lastDone ? 'خلص' : 'شغال على')));
-  workBox.appendChild(el('div', { class: 'fl-working-title' }, cur ? cur.title : (lastDone ? lastDone.title : 'فاضي دلوقتي — مفيش مهمة مفتوحة')));
+  workBox.appendChild(el('div', { class: 'fl-working-title' }, cur ? ((typeof taskTitle === 'function') ? taskTitle(cur) : cur.title) : (lastDone ? ((typeof taskTitle === 'function') ? taskTitle(lastDone) : lastDone.title) : 'فاضي دلوقتي — مفيش مهمة مفتوحة')));
   if (!cur && lastDone) {
     const out = floorTaskOutcome(lastDone);
     workBox.appendChild(el('div', { class: 'fl-working-meta' },
@@ -6362,6 +6454,7 @@ async function bridgeInit() {
     if (officeBridge.owner) {
       bridgeLoadRemoteTasks().then(() => { bridgeWatchAllTasks(); bridgeWatchCollection(); });
       setInterval(bridgeLoadRemoteTasks, 300000);
+      if (typeof window.officeGateUnlock === 'function') window.officeGateUnlock();
     }
   }
 }
@@ -6610,6 +6703,7 @@ officeBridge.feed = {};
 officeBridge.feedCbs = {};
 
 function officeFeedLines(docId) {
+  if (!officeBridge.owner) return [];   /* نص الرسايل للمالك بس */
   if (!docId) return [];
   return (officeBridge.feed[docId] || []).slice(-60);
 }
@@ -6663,7 +6757,9 @@ async function bridgeOwnerSignIn(email, password) {
     state.tasks = (state.tasks || []).filter(t => !t.hidden);
     await bridgeLoadRemoteTasks();
     bridgeWatchAllTasks(); bridgeWatchCollection();
-    save(); if (typeof render === 'function') render();
+    save();
+    if (typeof window.officeGateUnlock === 'function') window.officeGateUnlock();
+    else if (typeof render === 'function') render();
     return { ok: true };
   } catch (e) {
     return { ok: false, err: (e && (e.code || e.message)) || 'error' };
