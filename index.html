@@ -2166,7 +2166,7 @@ function deleteDemoData() {
   confirmDelete('هيتم حذف ' + n + ' عنصر تجريبي (أشخاص ومهام وعملاء). الأقسام والمشاريع هتفضل عشان تعدّلها. تحب نكمل؟', () => {
     state.people = state.people.filter(p => !p.demo);
     state.tasks = state.tasks.filter(t => !t.demo);
-    state.leads = state.leads.filter(l => !l.demo);
+    state.leads = state.leads.filter(l => !l.demo); 
     logEvent('حذف البيانات التجريبية');
     selection = null;
     save(); render(); toast('تم حذف البيانات التجريبية');
