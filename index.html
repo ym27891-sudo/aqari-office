@@ -966,13 +966,14 @@ function defaultState() {
       'بيمنتج فيديوهات الشركة\nبينشرها على القنوات في ميعادها\nبيتابع أداء كل فيديو بعد النشر', 'available', { from: 10, to: 18 }),
     person('p-office', 'عمر', 'بناء مكتب الشركة', 'dep-office',
       'بيجهّز مساحة مكتب الشركة\nبيتابع التجهيزات والأثاث\nبيرتّب الملفات والأوراق', 'available', { from: 9, to: 17 }),
+    person('p-outreach', 'ياسمين', 'تيك توك المعرض ومراسلة الوسطاء', 'dep-video',
+      'بتجهّز فيديوهات صفحة تيك توك باسم موقع المعرض\nبتراسل الوسطاء وأصحاب العقارات بصور الديسكتوب والموبايل ولينك المعرض\nمفيش رسالة بتتبعت لأي حد قبل ما المالك يوافق على نصها', 'available', { from: 11, to: 20 }),
     person('p-hr', 'هدى', 'متابعة الفريق (HR)', 'dep-people',
       'بترصد المتأخر والمهام اللي محدش لمسها من فترة\nبترصد مين معندوش شغل مسند\nبترفع التقرير في لوحة اليوم', 'available', { from: 9, to: 17 }),
     person('p-lead', 'طارق', 'تيم ليدر — توزيع ومتابعة', 'dep-people',
       'بيوزّع المهام على الخمسة\nبيتابع اللي مستني حد يرد أو يسلّم\nبيقرر أولوية كل مهمة', 'available', { from: 9, to: 18 })
   ];
-  people[people.length - 2].hr = true;
-  people[people.length - 1].lead = true;
+  people.forEach(x => { if (x.id === 'p-hr') x.hr = true; if (x.id === 'p-lead') x.lead = true; });
 
   const T = (id, title, project, ownerId, deptId, due, status, output, updDays) => ({
     id, title, project, ownerId, deptId, due, status, output,
